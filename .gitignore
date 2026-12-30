@@ -1,0 +1,10 @@
+/target/
+config.json
+config.json.tmp
+
+# Lokale Verpackungs-, Entwurfs- und Rohdateien (nicht fürs GitHub-Repo)
+Installation/
+Logo/
+*.docx
+~$*
+gameserver_web_gui_spezifikation.md

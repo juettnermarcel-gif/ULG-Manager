@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ULG Manager</title>
+  <link rel="icon" type="image/png" href="/logo.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <!-- Login Screen -->
+  <div id="login-view" class="login-screen hidden">
+    <div class="login-card">
+      <div class="login-brand">
+        <img src="/logo.png" alt="ULG Manager Logo" class="brand-logo">
+        <div>
+          <h1>ULG Manager</h1>
+          <p class="muted">Ultra-Light Gameserver Manager</p>
+        </div>
+      </div>
+      <form id="login-form">
+        <label for="login-password">Passwort</label>
+        <input id="login-password" type="password" autocomplete="current-password" placeholder="Passwort eingeben…" required autofocus>
+        <div id="login-error" class="form-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-block">Anmelden</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main Application -->
+  <div id="app-view" class="app-shell hidden">
+    <header class="topbar">
+      <button id="btn-brand-home" type="button" class="topbar-left topbar-brand-btn" title="Zur Übersicht">
+        <img src="/logo.png" alt="ULG Manager" class="brand-logo sm">
+        <span class="topbar-title">ULG Manager</span>
+      </button>
+      <div class="topbar-metrics" id="host-metrics">
+        <div class="metric-pill metric-bar metric-cpu" title="Host CPU-Auslastung">
+          <div class="metric-content">
+            <span class="metric-label"><span class="metric-dot cpu"></span>CPU</span>
+            <strong id="host-cpu">–</strong>
+          </div>
+          <div class="metric-track">
+            <div id="host-cpu-fill" class="metric-fill cpu" style="width: 0%"></div>
+          </div>
+        </div>
+        <div class="metric-pill metric-bar metric-ram" title="Host Arbeitsspeicher">
+          <div class="metric-content">
+            <span class="metric-label"><span class="metric-dot ram"></span>RAM</span>
+            <strong id="host-ram">–</strong>
+          </div>
+          <div class="metric-track">
+            <div id="host-ram-fill" class="metric-fill ram" style="width: 0%"></div>
+          </div>
+        </div>
+        <div id="host-net-pill" class="metric-pill metric-bar metric-net" title="Host Netzwerkauslastung">
+          <div class="metric-content">
+            <span class="metric-label"><span class="metric-dot net"></span>NET</span>
+            <strong id="host-net">↓ 0 KB/s ↑ 0 KB/s</strong>
+          </div>
+          <div class="metric-track">
+            <div id="host-net-fill" class="metric-fill net" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-host-reboot" class="btn btn-ghost btn-sm host-reboot-btn" title="Debian-Server neu starten">↻ Neustart</button>
+        <button id="btn-host-shutdown" class="btn btn-ghost btn-sm host-shutdown-btn" title="Debian-Server herunterfahren">⏻ Herunterfahren</button>
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <button id="btn-change-password" class="btn btn-ghost btn-sm" title="Passwort ändern">Passwort</button>
+        <button id="btn-logout" class="btn btn-ghost btn-sm">Abmelden</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="sidebar-top">
+          <button id="btn-nav-dashboard" class="nav-item-btn active">
+            <span class="nav-ico">📊</span>
+            <span>Übersicht</span>
+          </button>
+        </div>
+
+        <div class="sidebar-header">
+          <span>Gameserver</span>
+          <button id="btn-add-server" class="btn btn-primary btn-sm">+ Neu</button>
+        </div>
+
+        <div id="server-list" class="server-list"></div>
+
+        <div class="sidebar-bottom">
+          <div class="sidebar-section-label">Werkzeuge</div>
+          <button id="btn-nav-home" class="nav-item-btn">
+            <span class="nav-ico">📁</span>
+            <span>Datei-Explorer</span>
+          </button>
+          <button id="btn-nav-terminal" class="nav-item-btn">
+            <span class="nav-ico mono">&gt;_</span>
+            <span>Terminal (Shell)</span>
+          </button>
+          <button id="btn-nav-tailscale" class="nav-item-btn hidden">
+            <span class="nav-ico">🔒</span>
+            <span style="flex:1;">Tailscale VPN</span>
+            <span id="nav-ts-dot" class="status-dot stopped" title="Tailscale-Status"></span>
+          </button>
+          <button id="btn-nav-smb" class="nav-item-btn nav-smb-btn hidden" title="File-Server (Samba) öffnen">
+            <span class="nav-ico">🖧</span>
+            <span class="nav-smb-text">
+              <span>File-Server</span>
+              <span id="nav-smb-path" class="nav-smb-sub mono">\\…\servers</span>
+            </span>
+            <span id="nav-smb-copy-ico" class="nav-smb-copy" role="button" tabindex="0" title="Netzwerkpfad kopieren">⧉</span>
+            <span id="nav-smb-dot" class="status-dot stopped" title="File-Server-Status"></span>
+          </button>
+          <button id="btn-nav-services" class="nav-item-btn">
+            <span class="nav-ico">⚡</span>
+            <span style="flex:1;">Dienste &amp; RAM</span>
+          </button>
+          <button id="btn-nav-update" class="nav-item-btn">
+            <span class="nav-ico">⬆</span>
+            <span style="flex:1;">ULG Update</span>
+          </button>
+        </div>
+      </aside>
+
+      <main class="main-panel">
+        <!-- Main View: Server Dashboard Overview -->
+        <div id="dashboard-view" class="dashboard-view">
+          <section class="page-header">
+            <div>
+              <h2>Server-Übersicht</h2>
+              <div id="dash-subtitle" class="muted page-sub">Alle konfigurierten Gameserver auf einen Blick</div>
+            </div>
+            <div class="page-header-actions">
+              <button id="btn-dash-refresh" class="btn btn-ghost btn-sm" title="Speichergrößen aktualisieren">↻ Aktualisieren</button>
+              <button id="btn-dash-add" class="btn btn-primary">+ Neuer Gameserver</button>
+            </div>
+          </section>
+
+          <section class="dash-summary-grid" id="dash-summary">
+            <div class="summary-card summary-online">
+              <span class="summary-label"><span class="metric-dot online"></span>Aktive Server</span>
+              <strong id="dash-sum-online" class="summary-value">0 / 0</strong>
+              <span id="dash-sum-time" class="summary-sub muted">Serverzeit: –</span>
+            </div>
+            <div class="summary-card summary-cpu">
+              <span class="summary-label"><span class="metric-dot cpu"></span>Host CPU</span>
+              <strong id="dash-sum-cpu" class="summary-value">0.0%</strong>
+              <div class="progress-track"><div id="dash-sum-cpu-bar" class="progress-fill cpu" style="width:0%"></div></div>
+            </div>
+            <div class="summary-card summary-ram">
+              <span class="summary-label"><span class="metric-dot ram"></span>Host RAM</span>
+              <strong id="dash-sum-ram" class="summary-value">–</strong>
+              <div class="progress-track"><div id="dash-sum-ram-bar" class="progress-fill ram" style="width:0%"></div></div>
+            </div>
+            <div class="summary-card summary-disk">
+              <span class="summary-label"><span class="metric-dot disk"></span>Server-Speicher gesamt</span>
+              <strong id="dash-sum-disk" class="summary-value">0 B</strong>
+              <span id="dash-sum-disk-sub" class="summary-sub muted">Partition frei: –</span>
+            </div>
+          </section>
+
+          <section id="dash-server-grid" class="dash-server-grid"></section>
+        </div>
+
+        <!-- File Explorer View (Bottom-Left Tool) -->
+        <div id="home-view" class="home-view hidden">
+          <section class="page-header">
+            <div>
+              <h2>Datei-Explorer</h2>
+              <div class="muted page-sub">
+                Wurzelverzeichnis: <span id="home-root-dir" class="mono">–</span>
+              </div>
+            </div>
+            <div class="page-header-actions">
+              <button id="btn-empty-add" class="btn btn-primary">+ Neuer Gameserver</button>
+            </div>
+          </section>
+
+          <div class="files-toolbar">
+            <nav id="home-breadcrumbs" class="breadcrumbs"></nav>
+            <div class="files-actions">
+              <input id="home-upload-input" type="file" multiple hidden>
+              <input id="home-folder-input" type="file" webkitdirectory directory multiple hidden>
+              <button id="home-btn-terminal" class="btn btn-ghost btn-sm mono" title="Terminal in diesem Ordner öffnen">&gt;_ Terminal hier</button>
+              <button id="home-btn-backup" class="btn btn-ghost btn-sm" title="Aktuellen Ordner als .zip Backup herunterladen">↓ ZIP-Backup</button>
+              <button id="home-btn-upload" class="btn btn-primary btn-sm">↑ Dateien</button>
+              <button id="home-btn-upload-folder" class="btn btn-ghost btn-sm">↑ Ordner</button>
+              <button id="home-btn-new-folder" class="btn btn-ghost btn-sm">+ Ordner</button>
+              <button id="home-btn-new-file" class="btn btn-ghost btn-sm">+ Datei</button>
+              <button id="home-btn-refresh" class="btn btn-ghost btn-sm" title="Aktualisieren">↻</button>
+            </div>
+          </div>
+
+          <div id="home-upload-queue" class="upload-queue hidden"></div>
+
+          <div id="home-dropzone" class="file-dropzone">
+            <div id="home-drop-overlay" class="drop-overlay hidden">
+              <div class="drop-overlay-inner">
+                <div class="drop-icon">⬆</div>
+                <strong>Dateien hier ablegen zum Streaming-Upload</strong>
+                <span class="muted">Mehrere Dateien gleichzeitig möglich – direkt auf Festplatte gestreamt</span>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="file-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th class="col-size">Größe</th>
+                    <th class="col-date">Geändert</th>
+                    <th class="col-actions">Aktionen</th>
+                  </tr>
+                </thead>
+                <tbody id="home-file-tbody"></tbody>
+              </table>
+            </div>
+            <div class="drop-hint muted">Tipp: Erstelle hier Ordner für deine Gameserver, lade Dateien per Drag &amp; Drop hoch oder klicke bei einem Ordner auf „+ Server“.</div>
+          </div>
+        </div>
+
+        <!-- Interactive Linux PTY Terminal -->
+        <div id="terminal-view" class="terminal-view hidden">
+          <section class="page-header">
+            <div>
+              <div class="title-row">
+                <h2>Web-Terminal</h2>
+                <span id="term-ws-dot" class="ws-dot"></span>
+                <span id="term-ws-label" class="muted" style="font-size:12px;">Getrennt</span>
+              </div>
+              <div class="muted page-sub">
+                Startordner: <span id="term-cwd" class="mono">–</span>
+                <span style="margin-left:10px;">(Direkt ins Terminal klicken &amp; tippen oder unten Befehl eingeben)</span>
+              </div>
+            </div>
+            <div class="page-header-actions">
+              <button id="btn-term-ctrlc" class="btn btn-ghost btn-sm danger-text" title="Laufenden Prozess abbrechen (Strg+C)">Strg+C</button>
+              <button id="btn-term-clear" class="btn btn-ghost btn-sm">Leeren</button>
+              <button id="btn-term-reconnect" class="btn btn-primary btn-sm">Neu verbinden</button>
+            </div>
+          </section>
+
+          <div id="term-screen" class="term-screen mono" tabindex="0" aria-label="Interaktives Linux Terminal"></div>
+
+          <form id="term-input-form" class="console-input-row">
+            <span class="prompt-prefix mono">$</span>
+            <input id="term-input" type="text" class="mono" placeholder="Befehl senden (z. B. su -, java -jar neoforge-installer.jar --installServer)…" autocomplete="off">
+            <button type="submit" class="btn btn-primary btn-sm">Senden</button>
+          </form>
+        </div>
+
+        <!-- Tailscale VPN Settings View -->
+        <div id="tailscale-view" class="tailscale-view hidden">
+          <section class="page-header">
+            <div>
+              <h2>Tailscale VPN</h2>
+              <div class="muted page-sub">Sicherer Fernzugriff per WireGuard-Mesh ohne offene Router-Ports</div>
+            </div>
+            <div class="page-header-actions">
+              <button id="btn-ts-refresh" class="btn btn-ghost btn-sm" title="Tailscale-Status neu abfragen">↻ Status prüfen</button>
+            </div>
+          </section>
+
+          <section class="dash-summary-grid">
+            <div class="summary-card summary-online">
+              <span class="summary-label"><span id="ts-sum-dot" class="metric-dot"></span>Verbindungsstatus</span>
+              <strong id="ts-sum-state" class="summary-value">Prüfe…</strong>
+              <span id="ts-sum-version" class="summary-sub muted">–</span>
+            </div>
+            <div class="summary-card summary-cpu">
+              <span class="summary-label"><span class="metric-dot cpu"></span>Tailscale-IP</span>
+              <strong id="ts-sum-ip" class="summary-value mono" style="cursor:pointer;" title="Klicken zum Kopieren">–</strong>
+              <span id="ts-sum-ip-hint" class="summary-sub muted">Noch nicht verbunden</span>
+            </div>
+            <div class="summary-card summary-ram">
+              <span class="summary-label"><span class="metric-dot ram"></span>MagicDNS / Name</span>
+              <strong id="ts-sum-dns" class="summary-value mono" style="font-size:15px; word-break:break-all; cursor:pointer;" title="Klicken zum Kopieren">–</strong>
+              <span id="ts-sum-host" class="summary-sub muted">Hostname: –</span>
+            </div>
+            <div class="summary-card summary-disk">
+              <span class="summary-label"><span class="metric-dot disk"></span>Geräte im Tailnet</span>
+              <strong id="ts-sum-peers" class="summary-value">0 / 0</strong>
+              <span class="summary-sub muted">Online / Gesamt</span>
+            </div>
+          </section>
+
+          <!-- Login URL Callout (shown when Tailscale returns a browser auth link) -->
+          <div id="ts-auth-banner" class="ts-auth-banner hidden">
+            <div>
+              <strong>Anmeldung erforderlich</strong>
+              <div class="muted" style="font-size:12.5px; margin-top:2px;">Öffne den Tailscale-Link im Browser, melde dich an und klicke danach hier auf „Status prüfen“.</div>
+            </div>
+            <div class="ts-auth-actions">
+              <a id="ts-auth-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">🔗 Bei Tailscale anmelden</a>
+              <button id="btn-ts-copy-auth" type="button" class="btn btn-ghost btn-sm">Link kopieren</button>
+            </div>
+          </div>
+
+          <div id="ts-error-banner" class="form-error hidden"></div>
+
+          <!-- Quick access addresses (shown when connected) -->
+          <section id="ts-access-card" class="config-card ts-card hidden">
+            <h3>Direktzugriff über Tailscale (von unterwegs)</h3>
+            <div class="ts-access-grid">
+              <div class="ts-access-item">
+                <span class="muted">Web-GUI</span>
+                <div class="ts-access-val-row">
+                  <code id="ts-url-gui" class="mono">–</code>
+                  <button id="btn-ts-copy-gui" type="button" class="btn btn-ghost btn-sm">Kopieren</button>
+                </div>
+              </div>
+              <div class="ts-access-item">
+                <span class="muted">Windows-Explorer (SMB)</span>
+                <div class="ts-access-val-row">
+                  <code id="ts-url-smb" class="mono">–</code>
+                  <button id="btn-ts-copy-smb" type="button" class="btn btn-ghost btn-sm">Kopieren</button>
+                </div>
+              </div>
+              <div class="ts-access-item">
+                <span class="muted">SSH-Verbindung</span>
+                <div class="ts-access-val-row">
+                  <code id="ts-url-ssh" class="mono">–</code>
+                  <button id="btn-ts-copy-ssh" type="button" class="btn btn-ghost btn-sm">Kopieren</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <div class="ts-two-col">
+            <!-- Left: Install & Connection Control -->
+            <section class="config-card ts-card">
+              <h3>Einrichtung &amp; Verbindung</h3>
+
+              <!-- Not installed view -->
+              <div id="ts-not-installed-box">
+                <p class="muted" style="margin:0 0 12px; font-size:13px; line-height:1.5;">
+                  Tailscale ist auf diesem Debian-Server noch nicht installiert. Mit einem Klick startet das offizielle Installationsskript im integrierten Web-Terminal und richtet direkt die Bedienrechte für deinen Benutzer ein, sodass du Tailscale danach bequem direkt hier steuern kannst.
+                </p>
+                <div class="ts-cmd-preview mono" id="ts-install-cmd-preview"></div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+                  <button id="btn-ts-install" type="button" class="btn btn-primary">⬇ Tailscale jetzt im Terminal installieren</button>
+                </div>
+              </div>
+
+              <!-- Installed controls -->
+              <div id="ts-installed-box" class="hidden">
+                <div class="form-group">
+                  <label for="ts-hostname">Gerätename im Tailnet (optional)</label>
+                  <input id="ts-hostname" type="text" class="mono" placeholder="z. B. gameserver">
+                </div>
+                <div class="form-group">
+                  <label for="ts-authkey">Pre-Auth Key (optional – leer lassen für Browser-Login)</label>
+                  <input id="ts-authkey" type="password" class="mono" placeholder="tskey-auth-… (optional aus Tailscale Admin-Panel)">
+                </div>
+                <div class="form-group">
+                  <label class="checkbox-inline">
+                    <input type="checkbox" id="ts-enable-ssh">
+                    Tailscale SSH aktivieren (<code>--ssh</code>)
+                  </label>
+                </div>
+
+                <div class="ts-btn-row">
+                  <button id="btn-ts-up" type="button" class="btn btn-success">▶ Verbinden / Anmelden</button>
+                  <button id="btn-ts-down" type="button" class="btn btn-warning">⏹ Trennen</button>
+                  <button id="btn-ts-logout" type="button" class="btn btn-danger">Abmelden</button>
+                  <button id="btn-ts-term-up" type="button" class="btn btn-ghost btn-sm" title="Verbindung interaktiv im Web-Terminal als root starten">&gt;_ Im Terminal verbinden</button>
+                </div>
+
+                <div id="ts-operator-hint" class="ts-hint-box hidden">
+                  <strong>Hinweis zu Rechten:</strong> Damit „Verbinden / Trennen“ direkt per Klick ohne <code>root</code>-Passwort klappt, aktiviere einmalig die Operator-Berechtigung im Terminal:
+                  <div style="margin-top:8px;">
+                    <button id="btn-ts-grant-op" type="button" class="btn btn-primary btn-sm">&gt;_ Operator-Rechte im Terminal freischalten</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Right: Samba Integration, Peers & Security Tips -->
+            <section class="config-card ts-card">
+              <h3>Samba &amp; Sicherheitshinweise</h3>
+
+              <div id="ts-samba-box" class="ts-samba-box hidden">
+                <div class="ts-samba-head">
+                  <strong>Windows-Netzlaufwerk (Samba) über Tailscale</strong>
+                  <span id="ts-samba-badge" class="badge stopped">–</span>
+                </div>
+                <p id="ts-samba-desc" class="muted" style="margin:6px 0 0; font-size:12.5px;"></p>
+                <div id="ts-samba-action-wrap" style="margin-top:9px;" class="hidden">
+                  <button id="btn-ts-enable-smb" type="button" class="btn btn-primary btn-sm">🔓 Samba für Tailscale (100.64.0.0/10) freischalten</button>
+                </div>
+              </div>
+
+              <ul class="ts-tips-list">
+                <li><strong>Keine Router-Ports nötig:</strong> Web-GUI (<code>8080</code>), SSH (<code>22</code>) und Samba (<code>445</code>) bleiben im Router komplett geschlossen.</li>
+                <li><strong>Freunde einladen:</strong> Im Tailscale Admin-Panel unter <em>Machines → Share</em> kannst du nur diesen Server teilen (über Tailscale-ACLs optional auf reine Spiel-Ports begrenzen).</li>
+                <li><strong>Automatischer Start:</strong> Der Dienst <code>tailscaled</code> verbindet sich nach jedem Server-Neustart automatisch wieder mit deinem Tailnet.</li>
+              </ul>
+
+              <div id="ts-peers-wrap" class="hidden" style="margin-top:14px;">
+                <h4 style="margin:0 0 8px; font-size:13px; color:#cbd5e1;">Geräte in deinem Tailnet</h4>
+                <div id="ts-peers-list" class="ts-peers-list"></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- Samba / File-Server Settings View -->
+        <div id="samba-view" class="tailscale-view hidden">
+          <section class="page-header">
+            <div>
+              <h2>File-Server (Samba)</h2>
+              <div class="muted page-sub">Direkter Netzlaufwerk-Zugriff für Windows – bei Nichtgebrauch abschaltbar, um RAM zu sparen</div>
+            </div>
+            <div class="page-header-actions">
+              <button id="btn-smb-refresh" class="btn btn-ghost btn-sm" title="Samba-Status neu abfragen">↻ Status prüfen</button>
+            </div>
+          </section>
+
+          <section class="dash-summary-grid">
+            <div class="summary-card summary-online">
+              <span class="summary-label"><span id="smb-sum-dot" class="metric-dot"></span>Dienst-Status (smbd)</span>
+              <strong id="smb-sum-state" class="summary-value">Prüfe…</strong>
+              <span id="smb-sum-procs" class="summary-sub muted">–</span>
+            </div>
+            <div class="summary-card summary-ram">
+              <span class="summary-label"><span class="metric-dot ram"></span>RAM-Verbrauch</span>
+              <strong id="smb-sum-ram" class="summary-value">0 B</strong>
+              <span id="smb-sum-ram-hint" class="summary-sub muted">Belegter Arbeitsspeicher</span>
+            </div>
+            <div class="summary-card summary-cpu">
+              <span class="summary-label"><span class="metric-dot cpu"></span>Autostart beim Booten</span>
+              <strong id="smb-sum-autostart" class="summary-value">–</strong>
+              <span class="summary-sub muted">Nach Server-Neustart</span>
+            </div>
+            <div class="summary-card summary-disk">
+              <span class="summary-label"><span class="metric-dot disk"></span>Freigabe-Ordner</span>
+              <strong id="smb-sum-share" class="summary-value mono" style="font-size:14.5px; word-break:break-all;">–</strong>
+              <span id="smb-sum-user" class="summary-sub muted">Benutzer: –</span>
+            </div>
+          </section>
+
+          <div id="smb-error-banner" class="form-error hidden"></div>
+
+          <!-- Quick Copy Network Paths -->
+          <section class="config-card ts-card">
+            <h3>Direktzugriff im Windows-Explorer</h3>
+            <div class="smb-access-grid">
+              <div class="ts-access-item">
+                <span class="muted">Netzwerkpfad (für Windows-Explorer / Win + R)</span>
+                <div class="ts-access-val-row">
+                  <code id="smb-url-unc" class="mono">–</code>
+                  <button id="btn-smb-copy-unc" type="button" class="btn btn-primary btn-sm">⧉ Kopieren</button>
+                </div>
+              </div>
+              <div class="ts-access-item">
+                <span class="muted">Als festes Laufwerk S: einbinden (PowerShell / CMD)</span>
+                <div class="ts-access-val-row">
+                  <code id="smb-url-netuse" class="mono">–</code>
+                  <button id="btn-smb-copy-netuse" type="button" class="btn btn-ghost btn-sm">Kopieren</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <div class="ts-two-col">
+            <!-- Left: Service Control & RAM Saving -->
+            <section class="config-card ts-card">
+              <h3>Dienst steuern &amp; RAM sparen</h3>
+
+              <div id="smb-not-installed-box">
+                <p class="muted" style="margin:0 0 12px; font-size:13px; line-height:1.5;">
+                  Samba ist auf diesem Server noch nicht installiert. Mit einem Klick kannst du Samba inkl. sicherer SMB2/3-Freigabe für deinen Server-Ordner im Web-Terminal einrichten.
+                </p>
+                <button id="btn-smb-install" type="button" class="btn btn-primary">⬇ Samba jetzt im Terminal installieren</button>
+              </div>
+
+              <div id="smb-installed-box" class="hidden">
+                <p class="muted" style="margin:0 0 12px; font-size:13px; line-height:1.5;">
+                  Wenn du gerade keine Dateien über den Windows-Explorer kopierst, kannst du den Samba-Dienst hier jederzeit stoppen – dadurch wird der belegte Arbeitsspeicher sofort wieder freigegeben.
+                </p>
+
+                <div class="ts-btn-row">
+                  <button id="btn-smb-start" type="button" class="btn btn-success">▶ Samba starten</button>
+                  <button id="btn-smb-stop" type="button" class="btn btn-danger">⏹ Samba stoppen (RAM sparen)</button>
+                </div>
+
+                <div class="smb-autostart-row">
+                  <div>
+                    <strong style="font-size:13px;">Autostart beim Hochfahren</strong>
+                    <div class="muted" style="font-size:12px;">Deaktiviert = Samba bleibt nach Neustart aus und spart dauerhaft RAM.</div>
+                  </div>
+                  <button id="btn-smb-toggle-autostart" type="button" class="btn btn-ghost btn-sm">Deaktivieren</button>
+                </div>
+
+                <div id="smb-sudoers-hint" class="ts-hint-box hidden">
+                  <strong>Hinweis zu Rechten:</strong> Für die Ein-Klick-Steuerung (Start/Stop/Autostart ohne root-Passwort) muss einmalig die eingeschränkte <code>sudoers</code>-Regel für <code>smbd</code> angelegt werden:
+                  <div style="margin-top:8px;">
+                    <button id="btn-smb-grant-sudo" type="button" class="btn btn-primary btn-sm">&gt;_ Steuerungsrechte im Terminal freischalten</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Right: Access & Security Info -->
+            <section class="config-card ts-card">
+              <h3>Zugriff &amp; Sicherheit</h3>
+              <div class="ts-samba-box">
+                <div class="ts-samba-head">
+                  <strong>Erlaubte Netzwerke (<code>hosts allow</code>)</strong>
+                  <span id="smb-net-badge" class="badge stopped">–</span>
+                </div>
+                <p id="smb-hosts-allow-val" class="mono muted" style="margin:6px 0 0; font-size:12px;">–</p>
+              </div>
+              <ul class="ts-tips-list">
+                <li><strong>Anmeldung unter Windows:</strong> Benutzername ist dein Linux-Benutzer (<code id="smb-tip-user">–</code>) mit deinem Samba-Passwort.</li>
+                <li><strong>Kein Datenverlust beim Stoppen:</strong> Alle Dateien bleiben sicher auf der Festplatte und sind weiterhin im Web-Datei-Explorer verfügbar.</li>
+                <li><strong>Sicherheit:</strong> Port <code>445/TCP</code> niemals im Router ins Internet freigeben – für Zugriff von unterwegs stattdessen <strong>Tailscale VPN</strong> nutzen.</li>
+              </ul>
+            </section>
+          </div>
+        </div>
+
+        <!-- System Services & RAM Saver View -->
+        <div id="services-view" class="tailscale-view hidden">
+          <section class="page-header">
+            <div>
+              <h2>Dienste &amp; RAM-Sparzentrale</h2>
+              <div class="muted page-sub">Optionale Hintergrunddienste gezielt aktivieren oder deaktivieren, um maximalen RAM für Gameserver freizuhalten</div>
+            </div>
+            <div class="page-header-actions">
+              <button id="btn-svc-vacuum" class="btn btn-ghost btn-sm" title="System-Logs (journald) auf max. 16 MB begrenzen">🧹 Logs leeren</button>
+              <button id="btn-svc-ram-saver" class="btn btn-warning btn-sm" title="Stoppt alle nicht benötigten Zusatzdienste (Tailscale, Samba, Winbind, nmbd)">⚡ Maximal RAM sparen</button>
+              <button id="btn-svc-refresh" class="btn btn-ghost btn-sm">↻ Aktualisieren</button>
+            </div>
+          </section>
+
+          <section class="dash-summary-grid">
+            <div class="summary-card summary-ram">
+              <span class="summary-label"><span class="metric-dot ram"></span>Host-RAM belegt</span>
+              <strong id="svc-sum-host-ram" class="summary-value">–</strong>
+              <span id="svc-sum-host-sub" class="summary-sub muted">Gesamter Debian-Server</span>
+            </div>
+            <div class="summary-card summary-cpu">
+              <span class="summary-label"><span class="metric-dot cpu"></span>Einsparpotenzial</span>
+              <strong id="svc-sum-opt-ram" class="summary-value">0 B</strong>
+              <span class="summary-sub muted">Durch aktive Zusatzdienste belegt</span>
+            </div>
+            <div class="summary-card summary-online">
+              <span class="summary-label"><span class="metric-dot online"></span>Aktive Zusatzdienste</span>
+              <strong id="svc-sum-active" class="summary-value">0 / 0</strong>
+              <span class="summary-sub muted">Laufend / Installiert</span>
+            </div>
+            <div class="summary-card summary-disk">
+              <span class="summary-label"><span class="metric-dot disk"></span>Web-GUI &amp; Logs</span>
+              <strong id="svc-sum-gui-ram" class="summary-value">–</strong>
+              <span id="svc-sum-journal-sub" class="summary-sub muted">journald: –</span>
+            </div>
+          </section>
+
+          <div id="svc-error-banner" class="form-error hidden"></div>
+
+          <div id="svc-sudoers-hint" class="ts-hint-box hidden" style="margin-top:0;">
+            <strong>Einmalige Rechte-Freischaltung nötig:</strong> Damit du alle Dienste (Tailscale, Samba, Winbind, SSH, Logs) direkt per Klick schalten kannst, richte einmalig die eng begrenzte <code>sudoers</code>-Regel ein:
+            <div style="margin-top:8px;">
+              <button id="btn-svc-grant-sudo" type="button" class="btn btn-primary btn-sm">&gt;_ Dienst-Steuerung im Terminal freischalten</button>
+            </div>
+          </div>
+
+          <section id="svc-list" class="svc-list"></section>
+        </div>
+
+        <!-- ULG Manager Self-Update View -->
+        <div id="update-view" class="tailscale-view hidden">
+          <section class="page-header">
+            <div>
+              <h2>ULG Manager Update</h2>
+              <div class="muted page-sub">Lade ein neues Update-Paket hoch – ULG Manager entpackt, testet, kompiliert und startet sich automatisch neu</div>
+            </div>
+            <div class="page-header-actions">
+              <button id="btn-upd-rollback" class="btn btn-ghost btn-sm hidden" title="Vorherige gesicherte Version wiederherstellen">↶ Rollback (.bak)</button>
+              <button id="btn-upd-refresh" class="btn btn-ghost btn-sm">↻ Status prüfen</button>
+            </div>
+          </section>
+
+          <section class="dash-summary-grid">
+            <div class="summary-card summary-online">
+              <span class="summary-label"><span class="metric-dot online"></span>Installierte Version</span>
+              <strong id="upd-sum-version" class="summary-value">–</strong>
+              <span id="upd-sum-mtime" class="summary-sub muted">Build: –</span>
+            </div>
+            <div class="summary-card summary-cpu">
+              <span class="summary-label"><span class="metric-dot cpu"></span>Build-Umgebung</span>
+              <strong id="upd-sum-cargo" class="summary-value">Prüfe…</strong>
+              <span id="upd-sum-srcdir" class="summary-sub muted mono" style="font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">–</span>
+            </div>
+            <div class="summary-card summary-ram">
+              <span class="summary-label"><span class="metric-dot ram"></span>Laufende Server</span>
+              <strong id="upd-sum-running" class="summary-value">0</strong>
+              <span id="upd-sum-running-sub" class="summary-sub muted">Bereit für Update</span>
+            </div>
+            <div class="summary-card summary-disk">
+              <span class="summary-label"><span class="metric-dot disk"></span>Sicherungskopie</span>
+              <strong id="upd-sum-backup" class="summary-value">–</strong>
+              <span class="summary-sub muted">Automatisches Backup vor jedem Tausch</span>
+            </div>
+          </section>
+
+          <div id="upd-running-warn" class="ts-hint-box hidden" style="margin-top:0;">
+            <strong>Achtung – laufende Gameserver erkannt:</strong> <span id="upd-running-names"></span>.
+            Bitte stoppe zuerst alle laufenden Gameserver, damit beim automatischen Neustart von ULG Manager keine Spieler getrennt werden.
+          </div>
+
+          <div id="upd-error-banner" class="form-error hidden"></div>
+
+          <div id="upd-restart-banner" class="ts-hint-box ok hidden" style="margin-top:0;">
+            <strong>ULG Manager startet gerade mit der neuen Version neu…</strong>
+            Die Seite verbindet sich automatisch wieder und lädt neu, sobald der Dienst bereit ist.
+          </div>
+
+          <section class="config-card ts-card">
+            <h3>Update-Paket hochladen</h3>
+            <input id="upd-file-input" type="file" accept=".tar.gz,.tgz,.zip" hidden>
+            <div id="upd-dropzone" class="upd-dropzone" tabindex="0" role="button" aria-label="Update-Paket auswählen oder ablegen">
+              <div class="upd-drop-icon">⬆</div>
+              <strong id="upd-drop-title">Update-Paket hier ablegen oder klicken zum Auswählen</strong>
+              <span id="upd-drop-sub" class="muted">Unterstützt <code>gameserver-gui.tar.gz</code>, <code>.tgz</code> oder <code>Gameserver_WebGUI.zip</code> (max. 150 MB)</span>
+            </div>
+
+            <div id="upd-upload-bar-wrap" class="upd-upload-bar-wrap hidden">
+              <div class="upd-upload-bar-top">
+                <span id="upd-upload-label" class="muted">Wird hochgeladen…</span>
+                <strong id="upd-upload-pct">0%</strong>
+              </div>
+              <div class="progress-track">
+                <div id="upd-upload-fill" class="progress-fill disk" style="width:0%"></div>
+              </div>
+            </div>
+
+            <div class="upd-action-row">
+              <div class="muted" style="font-size:12.5px;">
+                Deine Konfiguration (<code>config.json</code>), Passwörter und alle Gameserver-Daten bleiben vollständig erhalten.
+              </div>
+              <button id="btn-upd-start" type="button" class="btn btn-primary" disabled>⬆ Update jetzt installieren</button>
+            </div>
+          </section>
+
+          <section class="config-card ts-card">
+            <div class="upd-progress-head">
+              <h3>Update-Fortschritt</h3>
+              <span id="upd-phase-badge" class="badge stopped">Bereit</span>
+            </div>
+            <div id="upd-stepper" class="upd-stepper">
+              <div class="upd-step" data-step="1"><span class="upd-step-num">1</span><span>Entpacken</span></div>
+              <div class="upd-step" data-step="2"><span class="upd-step-num">2</span><span>Tests</span></div>
+              <div class="upd-step" data-step="3"><span class="upd-step-num">3</span><span>Kompilieren</span></div>
+              <div class="upd-step" data-step="4"><span class="upd-step-num">4</span><span>Installieren</span></div>
+              <div class="upd-step" data-step="5"><span class="upd-step-num">5</span><span>Neustart</span></div>
+            </div>
+            <p id="upd-status-msg" class="muted" style="margin:10px 0 10px; font-size:13px;">Bereit für Update-Paket.</p>
+            <pre id="upd-log" class="upd-log mono hidden"></pre>
+          </section>
+        </div>
+
+        <div id="server-detail" class="server-detail hidden">
+          <!-- Server Header -->
+          <section class="server-header">
+            <div class="server-title-group">
+              <div class="title-row">
+                <span id="srv-status-dot" class="status-dot stopped"></span>
+                <h2 id="srv-name">Server</h2>
+                <span id="srv-status-badge" class="badge stopped">Gestoppt</span>
+                <span id="srv-players-badge" class="badge players hidden"></span>
+              </div>
+              <div class="server-meta muted">
+                <span id="srv-pid">PID: –</span>
+                <span>•</span>
+                <span id="srv-uptime">Laufzeit: –</span>
+                <span>•</span>
+                <span id="srv-workdir-label" class="mono"></span>
+              </div>
+              <div id="srv-ports" class="server-ports-row hidden"></div>
+              <div id="srv-players-list" class="server-players-row hidden"></div>
+            </div>
+            <div class="server-controls">
+              <button id="btn-start" class="btn btn-success">Start</button>
+              <button id="btn-restart" class="btn btn-warning">Restart</button>
+              <button id="btn-stop" class="btn btn-danger">Stop</button>
+              <button id="btn-steam-update" class="btn btn-ghost hidden" title="Server per SteamCMD im Terminal aktualisieren">⬇ SteamCMD Update</button>
+              <button id="btn-edit-server" class="btn btn-ghost" title="Server bearbeiten">Bearbeiten</button>
+              <button id="btn-delete-server" class="btn btn-ghost danger-text" title="Server entfernen">Entfernen</button>
+            </div>
+          </section>
+
+          <!-- Resource Monitor Cards (Tortendiagramme) -->
+          <section class="stats-grid">
+            <div class="stat-card pie-card">
+              <div class="pie-wrap">
+                <svg class="pie-svg" viewBox="0 0 64 64" aria-label="CPU Tortendiagramm">
+                  <circle class="pie-bg" cx="32" cy="32" r="31"></circle>
+                  <circle id="pie-cpu-host" class="pie-slice host" cx="32" cy="32" r="16" transform="rotate(-90 32 32)" stroke-dasharray="0 100.53"></circle>
+                  <circle id="pie-cpu-srv" class="pie-slice cpu" cx="32" cy="32" r="16" transform="rotate(-90 32 32)" stroke-dasharray="0 100.53"></circle>
+                  <circle class="pie-ring" cx="32" cy="32" r="31"></circle>
+                </svg>
+              </div>
+              <div class="pie-info">
+                <div class="stat-top">
+                  <span class="stat-label">CPU-Auslastung</span>
+                  <strong id="stat-cpu-val">0.0%</strong>
+                </div>
+                <div class="pie-legend">
+                  <span class="legend-item"><i class="dot cpu"></i><span id="leg-cpu-srv">Server: 0.0%</span></span>
+                  <span class="legend-item"><i class="dot host"></i><span id="leg-cpu-host">Host gesamt: 0.0%</span></span>
+                  <span class="legend-item"><i class="dot free"></i><span id="stat-cpu-sub">Frei: 100%</span></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="stat-card pie-card">
+              <div class="pie-wrap">
+                <svg class="pie-svg" viewBox="0 0 64 64" aria-label="RAM Tortendiagramm">
+                  <circle class="pie-bg" cx="32" cy="32" r="31"></circle>
+                  <circle id="pie-ram-host" class="pie-slice host" cx="32" cy="32" r="16" transform="rotate(-90 32 32)" stroke-dasharray="0 100.53"></circle>
+                  <circle id="pie-ram-srv" class="pie-slice ram" cx="32" cy="32" r="16" transform="rotate(-90 32 32)" stroke-dasharray="0 100.53"></circle>
+                  <circle class="pie-ring" cx="32" cy="32" r="31"></circle>
+                </svg>
+              </div>
+              <div class="pie-info">
+                <div class="stat-top">
+                  <span class="stat-label">Arbeitsspeicher</span>
+                  <strong id="stat-ram-val">0 B</strong>
+                </div>
+                <div class="pie-legend">
+                  <span class="legend-item"><i class="dot ram"></i><span id="leg-ram-srv">Server: 0%</span></span>
+                  <span class="legend-item"><i class="dot host"></i><span id="leg-ram-host">Host belegt: –</span></span>
+                  <span class="legend-item"><i class="dot free"></i><span id="stat-ram-sub">Frei: –</span></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="stat-card pie-card">
+              <div class="pie-wrap">
+                <svg class="pie-svg" viewBox="0 0 64 64" aria-label="Festplatte Tortendiagramm">
+                  <circle class="pie-bg" cx="32" cy="32" r="31"></circle>
+                  <circle id="pie-disk-host" class="pie-slice host" cx="32" cy="32" r="16" transform="rotate(-90 32 32)" stroke-dasharray="0 100.53"></circle>
+                  <circle id="pie-disk-srv" class="pie-slice disk" cx="32" cy="32" r="16" transform="rotate(-90 32 32)" stroke-dasharray="0 100.53"></circle>
+                  <circle class="pie-ring" cx="32" cy="32" r="31"></circle>
+                </svg>
+              </div>
+              <div class="pie-info">
+                <div class="stat-top">
+                  <span class="stat-label">Festplatte</span>
+                  <div class="stat-right">
+                    <strong id="stat-disk-val">0 B</strong>
+                    <button id="btn-refresh-disk" class="icon-btn" title="Ordnergröße neu berechnen">↻</button>
+                  </div>
+                </div>
+                <div class="pie-legend">
+                  <span class="legend-item"><i class="dot disk"></i><span id="leg-disk-srv">Server-Ordner: 0 B</span></span>
+                  <span class="legend-item"><i class="dot host"></i><span id="leg-disk-used">Belegt gesamt: –</span></span>
+                  <span class="legend-item"><i class="dot free"></i><span id="stat-disk-sub">Frei: –</span></span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Tabs -->
+          <nav class="tabs">
+            <button class="tab-btn active" data-tab="console">Live-Konsole</button>
+            <button class="tab-btn" data-tab="files">Filebrowser</button>
+            <button class="tab-btn" data-tab="info">Konfiguration</button>
+          </nav>
+
+          <!-- Tab: Console -->
+          <section id="tab-console" class="tab-panel active">
+            <div class="console-toolbar">
+              <div class="console-ws-state">
+                <span id="ws-dot" class="ws-dot"></span>
+                <span id="ws-label" class="muted">Getrennt</span>
+              </div>
+              <div class="console-tools-right">
+                <label class="checkbox-inline">
+                  <input type="checkbox" id="chk-autoscroll" checked>
+                  Auto-Scroll
+                </label>
+                <button id="btn-clear-console" class="btn btn-ghost btn-sm">Ansicht leeren</button>
+              </div>
+            </div>
+            <div id="console-output" class="console-output mono"></div>
+            <form id="console-form" class="console-input-row">
+              <span class="prompt-prefix mono">&gt;</span>
+              <input id="console-input" type="text" class="mono" placeholder="Server-Befehl eingeben (z. B. say Hallo, list, stop)…" autocomplete="off">
+              <button type="submit" class="btn btn-primary">Senden</button>
+            </form>
+          </section>
+
+          <!-- Tab: Filebrowser -->
+          <section id="tab-files" class="tab-panel">
+            <div class="files-toolbar">
+              <nav id="breadcrumbs" class="breadcrumbs"></nav>
+              <div class="files-actions">
+                <input id="file-upload-input" type="file" multiple hidden>
+                <input id="file-folder-input" type="file" webkitdirectory directory multiple hidden>
+                <button id="btn-srv-terminal" class="btn btn-ghost btn-sm mono" title="Terminal in diesem Ordner öffnen">&gt;_ Terminal hier</button>
+                <button id="btn-backup-dir" class="btn btn-ghost btn-sm" title="Aktuellen Ordner als .zip Backup herunterladen">↓ ZIP-Backup</button>
+                <button id="btn-upload-trigger" class="btn btn-primary btn-sm">↑ Dateien</button>
+                <button id="btn-upload-folder-trigger" class="btn btn-ghost btn-sm">↑ Ordner</button>
+                <button id="btn-new-folder" class="btn btn-ghost btn-sm">+ Ordner</button>
+                <button id="btn-new-file" class="btn btn-ghost btn-sm">+ Datei</button>
+                <button id="btn-refresh-files" class="btn btn-ghost btn-sm" title="Aktualisieren">↻</button>
+              </div>
+            </div>
+
+            <!-- Upload Progress Queue -->
+            <div id="upload-queue" class="upload-queue hidden"></div>
+
+            <!-- Dropzone wrapper around table -->
+            <div id="file-dropzone" class="file-dropzone">
+              <div id="drop-overlay" class="drop-overlay hidden">
+                <div class="drop-overlay-inner">
+                  <div class="drop-icon">⬆</div>
+                  <strong>Dateien oder ganze Ordner hier ablegen</strong>
+                  <span class="muted">Unterordner werden automatisch mit übernommen – direkt auf Festplatte gestreamt</span>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="file-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th class="col-size">Größe</th>
+                      <th class="col-date">Geändert</th>
+                      <th class="col-actions">Aktionen</th>
+                    </tr>
+                  </thead>
+                  <tbody id="file-tbody"></tbody>
+                </table>
+              </div>
+              <div class="drop-hint muted">Tipp: Dateien per Drag &amp; Drop direkt aus dem Windows-Explorer hierher ziehen.</div>
+            </div>
+          </section>
+
+          <!-- Tab: Info / Config -->
+          <section id="tab-info" class="tab-panel info-tab-scroll">
+            <div class="info-card">
+              <dl class="info-grid">
+                <dt>Server-ID</dt><dd id="info-id" class="mono"></dd>
+                <dt>Server-Typ</dt><dd id="info-type"></dd>
+                <dt>Steam App-ID</dt><dd id="info-steam-appid" class="mono"></dd>
+                <dt>Arbeitsverzeichnis</dt><dd id="info-workdir" class="mono"></dd>
+                <dt>Executable</dt><dd id="info-exec" class="mono"></dd>
+                <dt>Argumente</dt><dd id="info-args" class="mono"></dd>
+                <dt>Stop-Befehl (stdin)</dt><dd id="info-stopcmd" class="mono"></dd>
+                <dt>Stop-Timeout</dt><dd id="info-timeout"></dd>
+                <dt>Umgebungsvariablen</dt><dd id="info-env" class="mono"></dd>
+              </dl>
+            </div>
+
+            <!-- Restart-Plan -->
+            <form id="schedule-form" class="info-card schedule-card">
+              <div class="schedule-header">
+                <div>
+                  <div class="title-row">
+                    <h3>Automatischer Restart-Plan</h3>
+                    <span id="sched-next-badge" class="badge stopped">Deaktiviert</span>
+                    <span id="sched-dirty-badge" class="badge warning hidden">Ungespeichert</span>
+                  </div>
+                  <div class="muted" style="font-size:12px;margin-top:3px;">
+                    Aktuelle Serverzeit: <strong id="sched-server-time" class="mono">–</strong>
+                  </div>
+                </div>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="sched-enabled">
+                  <span>Plan aktiv</span>
+                </label>
+              </div>
+
+              <div class="schedule-body">
+                <div class="form-group">
+                  <label>Wochentage</label>
+                  <div id="sched-days" class="day-pills">
+                    <button type="button" class="day-pill" data-day="1">Mo</button>
+                    <button type="button" class="day-pill" data-day="2">Di</button>
+                    <button type="button" class="day-pill" data-day="3">Mi</button>
+                    <button type="button" class="day-pill" data-day="4">Do</button>
+                    <button type="button" class="day-pill" data-day="5">Fr</button>
+                    <button type="button" class="day-pill" data-day="6">Sa</button>
+                    <button type="button" class="day-pill" data-day="7">So</button>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label>Restart-Uhrzeiten (24h, Serverzeit)</label>
+                  <div id="sched-times-list" class="time-chips"></div>
+                  <div class="time-add-row">
+                    <input id="sched-time-input" type="time" value="04:00" class="mono time-input">
+                    <button type="button" id="btn-sched-add-time" class="btn btn-ghost btn-sm">+ Uhrzeit hinzufügen</button>
+                  </div>
+                </div>
+
+                <div class="form-group steam-checks">
+                  <label class="checkbox-inline">
+                    <input type="checkbox" id="sched-only-running" checked>
+                    Nur neu starten, wenn der Server gerade läuft (sonst wird auch ein gestoppter Server gestartet)
+                  </label>
+                  <label id="sched-steam-update-wrap" class="checkbox-inline hidden">
+                    <input type="checkbox" id="sched-steam-update">
+                    Vor dem geplanten Restart automatisch per SteamCMD aktualisieren
+                  </label>
+                </div>
+
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="sched-warn-mins">Vorwarnung vor Restart (Minuten, optional)</label>
+                    <input id="sched-warn-mins" type="text" class="mono" placeholder="z. B. 10, 5, 1">
+                  </div>
+                  <div class="form-group">
+                    <label for="sched-warn-cmd">Vorwarn-Befehl (Konsole, <code>{min}</code> = Minuten)</label>
+                    <input id="sched-warn-cmd" type="text" class="mono" placeholder="z. B. say Server startet in {min} Min. neu!">
+                  </div>
+                </div>
+
+                <div id="sched-error" class="form-error hidden"></div>
+                <div class="schedule-footer">
+                  <button type="submit" class="btn btn-primary">Restart-Plan speichern</button>
+                </div>
+              </div>
+            </form>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Edit Server -->
+  <div id="server-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="server-modal-title">Neuer Gameserver</h3>
+        <button class="icon-btn modal-close" data-close="server-modal">✕</button>
+      </div>
+      <form id="server-form" class="modal-body">
+        <input type="hidden" id="srv-form-id">
+
+        <!-- Server-Typ Auswahl -->
+        <div class="form-group">
+          <label>Gameserver-Typ</label>
+          <div class="preset-tabs" id="srv-type-tabs">
+            <button type="button" class="preset-tab active" data-type="minecraft">⛏ Minecraft</button>
+            <button type="button" class="preset-tab" data-type="steamcmd">🎮 SteamCMD</button>
+            <button type="button" class="preset-tab" data-type="custom">⚙ Benutzerdefiniert</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="srv-form-name">Servername</label>
+          <input id="srv-form-name" type="text" placeholder="z. B. Minecraft NeoForge 1.21" required>
+        </div>
+
+        <div class="form-group">
+          <label for="srv-form-workdir">Ordnername</label>
+          <div class="input-prefix-group" id="srv-form-workdir-group">
+            <span id="srv-form-workdir-prefix" class="input-prefix mono">/home/…/servers/</span>
+            <input id="srv-form-workdir" type="text" class="mono" placeholder="mein-server" required>
+          </div>
+          <label class="checkbox-inline small-top">
+            <input type="checkbox" id="srv-form-createdir">
+            Ordner automatisch erstellen, falls nicht vorhanden
+          </label>
+        </div>
+
+        <!-- Minecraft Optionen -->
+        <div id="preset-minecraft-box" class="preset-box">
+          <div class="form-group">
+            <label>Startart (Minecraft)</label>
+            <div class="preset-subtabs" id="mc-mode-tabs">
+              <button type="button" class="preset-subtab active" data-mode="jar">Start über Java-Datei (.jar)</button>
+              <button type="button" class="preset-subtab" data-mode="sh">Start über .sh (z. B. run.sh)</button>
+            </div>
+          </div>
+
+          <!-- Minecraft: Java JAR -->
+          <div id="mc-jar-fields">
+            <div class="form-group">
+              <label for="mc-jar-file">Java-Datei (.jar im Arbeitsverzeichnis)</label>
+              <input id="mc-jar-file" type="text" class="mono" value="server.jar" placeholder="z. B. server.jar oder paper.jar">
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="mc-ram-min">Min. RAM (-Xms)</label>
+                <input id="mc-ram-min" type="text" class="mono" value="2G" placeholder="z. B. 2G">
+              </div>
+              <div class="form-group">
+                <label for="mc-ram-max">Max. RAM (-Xmx)</label>
+                <input id="mc-ram-max" type="text" class="mono" value="4G" placeholder="z. B. 4G oder 8G">
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="mc-jar-args">Zusätzliche Argumente</label>
+              <input id="mc-jar-args" type="text" class="mono" value="nogui" placeholder="nogui">
+            </div>
+          </div>
+
+          <!-- Minecraft: .sh Skript -->
+          <div id="mc-sh-fields" class="hidden">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="mc-sh-file">Start-Skript (.sh im Arbeitsverzeichnis)</label>
+                <input id="mc-sh-file" type="text" class="mono" value="run.sh" placeholder="z. B. run.sh oder start.sh">
+              </div>
+              <div class="form-group">
+                <label for="mc-sh-args">Zusätzliche Argumente</label>
+                <input id="mc-sh-args" type="text" class="mono" value="nogui" placeholder="z. B. nogui">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SteamCMD Optionen -->
+        <div id="preset-steamcmd-box" class="preset-box hidden">
+          <div class="form-group">
+            <label for="steam-preset">Spiel-Vorlage (füllt App-ID &amp; Start-Skript automatisch aus)</label>
+            <select id="steam-preset" class="select-input">
+              <option value="">Manuell / Eigene Steam App-ID</option>
+              <option value="palworld">Palworld (App-ID 2394010)</option>
+              <option value="valheim">Valheim (App-ID 896660)</option>
+              <option value="satisfactory">Satisfactory (App-ID 1690800)</option>
+              <option value="cs2">Counter-Strike 2 (App-ID 730)</option>
+              <option value="7dtd">7 Days to Die (App-ID 294420)</option>
+              <option value="ark">ARK: Survival Evolved (App-ID 376030)</option>
+              <option value="rust">Rust (App-ID 258550)</option>
+              <option value="vrising">V Rising (App-ID 1829350)</option>
+              <option value="corekeeper">Core Keeper (App-ID 1963720)</option>
+              <option value="enshrouded">Enshrouded (App-ID 2278520)</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="steam-app-id">Steam App-ID (Pflicht für Install/Update)</label>
+              <input id="steam-app-id" type="text" class="mono" placeholder="z. B. 2394010">
+            </div>
+            <div class="form-group">
+              <label for="steam-login">Steam-Login</label>
+              <input id="steam-login" type="text" class="mono" value="anonymous" placeholder="anonymous oder Steam-Benutzername">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="steam-beta">Beta-Branch (optional)</label>
+              <input id="steam-beta" type="text" class="mono" placeholder="z. B. experimental oder public-test">
+            </div>
+            <div class="form-group">
+              <label for="steam-beta-pw">Beta-Passwort (optional)</label>
+              <input id="steam-beta-pw" type="password" class="mono" placeholder="Nur falls Branch geschützt">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="steam-start-bin">Start-Datei / Skript (optional)</label>
+              <input id="steam-start-bin" type="text" class="mono" placeholder="z. B. ./PalServer.sh (auch später eintragbar)">
+            </div>
+            <div class="form-group">
+              <label for="steam-start-args">Start-Argumente (optional)</label>
+              <input id="steam-start-args" type="text" class="mono" placeholder="z. B. -useperfthreads -NoAsyncLoadingThread">
+            </div>
+          </div>
+          <div class="form-group steam-checks">
+            <label class="checkbox-inline">
+              <input type="checkbox" id="steam-windows">
+              Windows-Server herunterladen (<code>+@sSteamCmdForcePlatformType windows</code> – für Wine, z. B. Enshrouded, V Rising)
+            </label>
+            <div id="steam-wine-banner" class="ts-hint-box hidden" style="margin-top:4px; margin-bottom:4px;">
+              <div id="steam-wine-msg"></div>
+              <div id="steam-wine-install-wrap" style="margin-top:8px;" class="hidden">
+                <button id="btn-install-wine" type="button" class="btn btn-primary btn-sm">⬇ Wine jetzt im Terminal installieren</button>
+              </div>
+            </div>
+            <label class="checkbox-inline">
+              <input type="checkbox" id="steam-validate" checked>
+              Dateien bei Install/Update prüfen (<code>validate</code>)
+            </label>
+            <label id="steam-install-now-wrap" class="checkbox-inline">
+              <input type="checkbox" id="steam-install-now" checked>
+              Nach dem Speichern direkt per SteamCMD im Terminal installieren
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="srv-form-command">Startbefehl (direkte Prozessausführung ohne Shell)</label>
+          <input id="srv-form-command" type="text" class="mono" placeholder="java -Xms2G -Xmx4G -jar server.jar nogui">
+          <small id="srv-form-command-hint" class="muted">Wird aus den Feldern oben erzeugt (bei Bedarf frei anpassbar) und ohne Shell ausgeführt.</small>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="srv-form-stopcmd">Graceful Stop-Befehl (optional)</label>
+            <input id="srv-form-stopcmd" type="text" class="mono" placeholder="z. B. stop oder quit">
+          </div>
+          <div class="form-group">
+            <label for="srv-form-timeout">Stop-Timeout (Sekunden)</label>
+            <input id="srv-form-timeout" type="number" min="1" max="300" value="15" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="srv-form-env">Umgebungsvariablen (optional, eine pro Zeile: KEY=WERT)</label>
+          <textarea id="srv-form-env" rows="2" class="mono" placeholder="LD_LIBRARY_PATH=./linux64"></textarea>
+        </div>
+        <div id="server-form-error" class="form-error hidden"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close="server-modal">Abbrechen</button>
+          <button type="submit" class="btn btn-primary">Speichern</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Text Editor -->
+  <div id="editor-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-editor">
+      <div class="modal-header">
+        <div class="editor-title-wrap">
+          <h3 id="editor-filename" class="mono">datei.properties</h3>
+          <span id="editor-dirty" class="badge warning hidden">Ungespeichert</span>
+        </div>
+        <div class="editor-header-actions">
+          <button id="btn-editor-save" class="btn btn-primary btn-sm">Speichern (Strg+S)</button>
+          <button id="btn-editor-close" class="icon-btn" title="Schließen">✕</button>
+        </div>
+      </div>
+      <div class="editor-body">
+        <pre id="editor-lines" class="editor-gutter mono" aria-hidden="true">1</pre>
+        <textarea id="editor-textarea" class="editor-textarea mono" spellcheck="false"></textarea>
+      </div>
+      <div class="editor-statusbar muted">
+        <span id="editor-path" class="mono"></span>
+        <span id="editor-meta"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Change Password -->
+  <div id="password-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Passwort ändern</h3>
+        <button class="icon-btn modal-close" data-close="password-modal">✕</button>
+      </div>
+      <form id="password-form" class="modal-body">
+        <div class="form-group">
+          <label for="pw-current">Aktuelles Passwort</label>
+          <input id="pw-current" type="password" required>
+        </div>
+        <div class="form-group">
+          <label for="pw-new">Neues Passwort (mind. 6 Zeichen)</label>
+          <input id="pw-new" type="password" minlength="6" required>
+        </div>
+        <div class="form-group">
+          <label for="pw-confirm">Neues Passwort bestätigen</label>
+          <input id="pw-confirm" type="password" minlength="6" required>
+        </div>
+        <div id="pw-error" class="form-error hidden"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close="password-modal">Abbrechen</button>
+          <button type="submit" class="btn btn-primary">Passwort aktualisieren</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: SteamCMD Restart Choice -->
+  <div id="restart-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>SteamCMD-Server neu starten</h3>
+        <button class="icon-btn modal-close" data-close="restart-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="restart-modal-text">Möchtest du den Server normal neu starten oder vor dem Start per SteamCMD aktualisieren?</p>
+        <div class="modal-footer" style="flex-wrap:wrap;">
+          <button type="button" class="btn btn-ghost" data-close="restart-modal">Abbrechen</button>
+          <button type="button" id="btn-restart-plain" class="btn btn-warning">Nur neu starten</button>
+          <button type="button" id="btn-restart-update" class="btn btn-primary">⬇ Mit SteamCMD-Update neu starten</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Delete Server (with optional folder deletion) -->
+  <div id="delete-server-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Gameserver entfernen</h3>
+        <button class="icon-btn modal-close" data-close="delete-server-modal">✕</button>
+      </div>
+      <form id="delete-server-form" class="modal-body">
+        <p style="margin-top:0;">Möchtest du den Gameserver <strong id="del-srv-name"></strong> wirklich entfernen?</p>
+        <div class="delete-path-box">
+          <span class="muted" style="font-size:12px;">Server-Ordner auf der Festplatte:</span>
+          <div id="del-srv-workdir" class="mono" style="font-size:12.5px;margin-top:3px;word-break:break-all;"></div>
+        </div>
+        <div class="form-group" style="margin-top:14px;">
+          <label class="checkbox-inline">
+            <input type="checkbox" id="del-srv-files">
+            <span><strong>Auch alle Daten &amp; Dateien auf der Festplatte löschen</strong></span>
+          </label>
+        </div>
+        <div id="del-srv-warn" class="form-error hidden">
+          Achtung: Der gesamte Ordner inkl. Welten, Spielständen und Konfigurationen wird unwiderruflich gelöscht!
+        </div>
+        <div id="del-srv-error" class="form-error hidden"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close="delete-server-modal">Abbrechen</button>
+          <button type="submit" id="btn-del-srv-confirm" class="btn btn-danger">Nur aus GUI entfernen</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Generic Dialog (Confirm / Prompt) -->
+  <div id="dialog-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="dialog-title">Bestätigen</h3>
+        <button class="icon-btn" id="dialog-close-x">✕</button>
+      </div>
+      <form id="dialog-form" class="modal-body">
+        <p id="dialog-message"></p>
+        <div id="dialog-input-wrap" class="form-group hidden">
+          <input id="dialog-input" type="text" class="mono">
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="dialog-cancel">Abbrechen</button>
+          <button type="submit" class="btn btn-primary" id="dialog-confirm">OK</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
